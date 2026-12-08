@@ -196,6 +196,8 @@ to_options(const nemo_speech_asr_recognition_options* o) {
     asr_core::AsrRequestOptions opts;
     if (!o)
         return opts;
+    if (HAS_FIELD(o, nemo_speech_asr_recognition_options, request_id) && o->request_id)
+        opts.request_id = std::string(o->request_id).substr(0, 128);
     if (HAS_FIELD(o, nemo_speech_asr_recognition_options, max_alternatives) &&
         o->max_alternatives > 1)
         opts.max_alternatives = o->max_alternatives;
@@ -501,6 +503,11 @@ const char*
 nemo_speech_asr_result_transcript(const nemo_speech_asr_result* result, size_t alt) {
     const auto* a = alt_at(result, alt);
     return a ? a->transcript.c_str() : "";
+}
+const char*
+nemo_speech_asr_result_transcript_no_itn(const nemo_speech_asr_result* result, size_t alt) {
+    const auto* a = alt_at(result, alt);
+    return a && result->value.is_final ? a->transcript_no_itn.c_str() : nullptr;
 }
 float
 nemo_speech_asr_result_confidence(const nemo_speech_asr_result* result, size_t alt) {

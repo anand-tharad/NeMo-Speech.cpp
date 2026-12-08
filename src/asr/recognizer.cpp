@@ -472,7 +472,7 @@ RecognitionStream::build_result_(const StreamingUpdate& u, bool is_final) const 
             if (std::find(tag_words.begin(), tag_words.end(), w.word) == tag_words.end())
                 words.push_back(w);
         alt.transcript = recognizer_->postproc().apply(
-            transcript, opts_, want_off ? &words : nullptr, postproc_language);
+            transcript, opts_, want_off ? &words : nullptr, postproc_language, &alt.transcript_no_itn);
         alt.confidence = confidence;
         alt.language_codes.assign(langs.begin(), langs.end());
         if (want_off) {
@@ -742,7 +742,7 @@ Recognizer::decode_prepared(const PreparedEncoding& prepared, AsrRequestOptions 
     Alternative alt;
     // Postproc may remap spans, so it runs before frame->ms conversion.
     alt.transcript = postproc_->apply(transcript, opts, want_off ? &words : nullptr,
-                                      postproc_language);
+                                      postproc_language, &alt.transcript_no_itn);
     alt.confidence = head->confidence();
     alt.language_codes.assign(detected_languages.begin(), detected_languages.end());
     for (const auto& w : words) {

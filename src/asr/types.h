@@ -53,6 +53,7 @@ struct AsrRequestOptions {
     // Tags words in the top alternative when a diarizer model is available.
     bool enable_speaker_diarization = false;
     int max_speaker_count = 8;
+    std::string request_id;  // transport correlation, independent of decoding state
 
     // Diarization requires words even when offsets were not explicitly requested.
     bool needs_word_timings() const {
@@ -76,6 +77,7 @@ struct Alternative {         // proto: SpeechRecognitionAlternative
     float confidence = 0.0f;
     std::vector<Word> words;                  // populated only when requested
     std::vector<std::string> language_codes;  // detected languages, if any
+    std::string transcript_no_itn;           // final text before ITN and PnC
 };
 
 struct Result {  // proto: Streaming/SpeechRecognitionResult

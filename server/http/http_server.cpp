@@ -1050,6 +1050,7 @@ struct Server::Impl {
                                     : "conversation.item.input_audio_transcription.delta";
                 if (result.is_final) {
                     event["transcript"] = alternative.transcript;
+                    event["transcript_no_itn"] = alternative.transcript_no_itn;
                     partial_transcript.clear();
                 } else {
                     const bool extends_previous =
@@ -1132,6 +1133,7 @@ struct Server::Impl {
                                 "sample_rate must be between 8000 and 96000");
                         options.language_code =
                             updated->string_or("language", options.language_code);
+                        options.request_id = updated->string_or("request_id").substr(0, 128);
                         options.enable_automatic_punctuation =
                             updated->bool_or("automatic_punctuation", true);
                         options.verbatim_transcripts = updated->bool_or("verbatim", false);

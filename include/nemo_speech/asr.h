@@ -367,6 +367,10 @@ NEMO_SPEECH_ASR_API size_t
 nemo_speech_asr_result_alternative_count(const nemo_speech_asr_result* result);
 NEMO_SPEECH_ASR_API const char* nemo_speech_asr_result_transcript(
     const nemo_speech_asr_result* result, size_t alt);
+// Final text immediately before ITN, with any configured profanity masking applied.
+// Returns NULL for partial results or an invalid alternative.
+NEMO_SPEECH_ASR_API const char* nemo_speech_asr_result_transcript_no_itn(
+    const nemo_speech_asr_result* result, size_t alt);
 NEMO_SPEECH_ASR_API float nemo_speech_asr_result_confidence(
     const nemo_speech_asr_result* result, size_t alt);
 

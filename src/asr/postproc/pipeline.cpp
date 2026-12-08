@@ -27,6 +27,26 @@
 namespace nemo_speech::asr::postproc {
 namespace {
 
+// Keep one record per rewrite, including when the transcript contains newlines.
+std::string
+itn_log_value(const std::string& value) {
+    constexpr char hex[] = "0123456789abcdef";
+    std::string escaped = "\"";
+    for (unsigned char c : value) {
+        if (c == '"' || c == '\\') {
+            escaped += '\\';
+            escaped += static_cast<char>(c);
+        } else if (c < 0x20 || c == 0x7f) {
+            escaped += "\\u00";
+            escaped += hex[c >> 4];
+            escaped += hex[c & 0x0f];
+        } else {
+            escaped += static_cast<char>(c);
+        }
+    }
+    return escaped + '"';
+}
+
 #ifdef NEMO_SPEECH_WITH_NORM
 bool
 has_runtime_fars(const std::filesystem::path& dir) {
@@ -287,13 +307,13 @@ Postprocessor::pnc_batch_metrics() const {
 std::string
 Postprocessor::apply(
     const std::string& transcript, const AsrRequestOptions& opts, std::vector<WordTiming>* words,
-    const std::string& language_code) const {
+    const std::string& language_code, std::string* transcript_no_itn) const {
     static const bool t_log = std::getenv("NEMO_SPEECH_TIMING") != nullptr;
     const auto begin = std::chrono::steady_clock::now();
     double queue_ms = 0.0;
     auto text = executor_->run(
-        [this, &transcript, &opts, words, &language_code] {
-            return apply_cpu(transcript, opts, words, language_code);
+        [this, &transcript, &opts, words, &language_code, transcript_no_itn] {
+            return apply_cpu(transcript, opts, words, language_code, transcript_no_itn);
         },
         &queue_ms);
 
@@ -326,11 +346,11 @@ Postprocessor::apply(
 std::string
 Postprocessor::apply_cpu(
     const std::string& transcript, const AsrRequestOptions& opts, std::vector<WordTiming>* words,
-    const std::string& language_code) const {
+    const std::string& language_code, std::string* transcript_no_itn) const {
     std::string text = transcript;
 
     static const bool t_log = std::getenv("NEMO_SPEECH_TIMING") != nullptr;
-    using _clk = std::chrono::high_resolution_clock;
+    using _clk = std::chrono::steady_clock;
     const auto _t0 = _clk::now();
 
     // Ordering matches Riva: profanity, ITN, then PnC.
@@ -340,14 +360,58 @@ Postprocessor::apply_cpu(
             for (auto& w : *words) w.word = profanity_.mask(w.word);
         }
     }
+    if (transcript_no_itn)
+        *transcript_no_itn = text;
     const auto _t1 = _clk::now();
     const Itn* normalizer = itn_->select(language_code);
     if (normalizer && normalizer->enabled() && !opts.verbatim_transcripts) {
+        const auto rewrite_begin = _clk::now();
         std::string alignment;
         const std::string normalized =
             normalizer->normalize(text, words && !words->empty() ? &alignment : nullptr);
+        const auto rewrite_end = _clk::now();
         if (words && !words->empty() && normalized != text)
             update_word_timings(*words, alignment);
+        const auto alignment_end = _clk::now();
+        static const bool log_itn = [] {
+            const char* value = std::getenv("NEMO_SPEECH_LOG_ITN");
+            return value && std::string(value) == "1";
+        }();
+        static const bool time_itn = [] {
+            const char* value = std::getenv("NEMO_SPEECH_TIME_ITN");
+            return value && std::string(value) == "1";
+        }();
+        const char* source = (log_itn || time_itn) ? std::getenv("NEMO_SPEECH_ITN_LOG_SOURCE") : nullptr;
+        const auto timestamp_ms = (log_itn || time_itn)
+            ? std::chrono::duration_cast<std::chrono::milliseconds>(
+                  std::chrono::system_clock::now().time_since_epoch()).count()
+            : 0;
+        if (time_itn) {
+            using Milliseconds = std::chrono::duration<double, std::milli>;
+            std::fprintf(
+                stderr,
+                "{\"event\":\"asr_itn_timing\",\"timestamp_unix_ms\":%lld,"
+                "\"request_id\":%s,\"source\":%s,\"language\":%s,"
+                "\"input_bytes\":%zu,\"lookup_ms\":%.3f,\"rewrite_ms\":%.3f,"
+                "\"word_remap_ms\":%.3f,\"itn_ms\":%.3f}\n",
+                static_cast<long long>(timestamp_ms), itn_log_value(opts.request_id).c_str(),
+                itn_log_value(source ? source : "").c_str(),
+                itn_log_value(language_code).c_str(),
+                text.size(), Milliseconds(rewrite_begin - _t1).count(),
+                Milliseconds(rewrite_end - rewrite_begin).count(),
+                Milliseconds(alignment_end - rewrite_end).count(),
+                Milliseconds(alignment_end - _t1).count());
+        }
+        if (log_itn) {
+            const auto record =
+                "{\"event\":\"asr_itn\",\"timestamp_unix_ms\":" + std::to_string(timestamp_ms) +
+                ",\"request_id\":" + itn_log_value(opts.request_id) +
+                ",\"source\":" + itn_log_value(source ? source : "") +
+                ",\"language\":" + itn_log_value(language_code) +
+                ",\"transcript_no_itn\":" + itn_log_value(text) +
+                ",\"transcript_itn\":" + itn_log_value(normalized) + "}\n";
+            std::fputs(record.c_str(), stderr);
+        }
         text = normalized;
     }
     const auto _t2 = _clk::now();

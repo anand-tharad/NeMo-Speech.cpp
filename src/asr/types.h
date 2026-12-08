@@ -78,6 +78,7 @@ struct AsrRequestOptions {
     // Tags words in the top alternative when a diarizer model is available.
     bool enable_speaker_diarization = false;
     int max_speaker_count = 8;
+    std::string request_id;  // transport correlation, independent of decoding state
 
     SpeechLmOptions speechlm;
 
@@ -113,6 +114,7 @@ struct Alternative {         // proto: SpeechRecognitionAlternative
     float confidence = 0.0f;
     std::vector<Word> words;                  // populated only when requested
     std::vector<std::string> language_codes;  // detected languages, if any
+    std::string transcript_no_itn;           // final text before ITN and PnC
 };
 
 // Speech-LLM result details beyond the Riva fields: word times, speaker slots, diarization,

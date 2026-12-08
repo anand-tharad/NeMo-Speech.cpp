@@ -63,13 +63,14 @@ class Postprocessor {
     // strings and ITN remaps spans onto the rewritten words. PnC does not alter spans.
     std::string apply(
         const std::string& transcript, const AsrRequestOptions& opts,
-        std::vector<WordTiming>* words = nullptr, const std::string& language_code = "") const;
+        std::vector<WordTiming>* words = nullptr, const std::string& language_code = "",
+        std::string* transcript_no_itn = nullptr) const;
     BatchMetrics pnc_batch_metrics() const;
 
    private:
     std::string apply_cpu(
         const std::string& transcript, const AsrRequestOptions& opts,
-        std::vector<WordTiming>* words, const std::string& language_code) const;
+        std::vector<WordTiming>* words, const std::string& language_code, std::string* transcript_no_itn) const;
 
     class Executor;
     struct ItnRegistry;

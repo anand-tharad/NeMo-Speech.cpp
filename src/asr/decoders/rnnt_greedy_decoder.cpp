@@ -50,8 +50,17 @@ is_class_hint(const std::string& s) {
 RnntGreedyDecoder::RnntGreedyDecoder(RnntEngine* engine, const DecoderConfig& cfg)
     : engine_(engine), bias_alpha_cfg_(static_cast<float>(cfg.boosting_tree_alpha)),
       bias_depth_scaling_(static_cast<float>(cfg.boosting_depth_scaling)),
-      bias_max_boost_(cfg.boosting_max_boost),
+      bias_max_boost_(cfg.boosting_max_boost), bias_min_depth_(cfg.boosting_min_depth),
       blank_penalty_cfg_(static_cast<float>(cfg.blank_penalty)) {
+    if (bias_min_depth_ > 0) {
+        const auto& vocab = engine_->vocab();
+        for (size_t i = 0; i < vocab.size(); ++i) {
+            if (vocab[i] == "\xE2\x96\x81") {  // U+2581, SentencePiece word start
+                bias_bare_piece_ = static_cast<int>(i);
+                break;
+            }
+        }
+    }
     apply_blank_penalty_(cfg.blank_penalty);
     reset();
 }
@@ -132,7 +141,7 @@ RnntGreedyDecoder::set_request_options(const AsrRequestOptions& opts) {
     bias_eff_alpha_ = bias_alpha_cfg_ * req_alpha;
 
     const std::vector<float> scores(phrases.size(), 1.0f);  // context_score = 1.0, as in riva
-    bias_tree_.build(phrases, scores, bias_depth_scaling_);
+    bias_tree_.build(phrases, scores, bias_depth_scaling_, bias_min_depth_, bias_bare_piece_);
     bias_on_ = !bias_tree_.empty();
 }
 

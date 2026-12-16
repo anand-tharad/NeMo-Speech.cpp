@@ -13,7 +13,7 @@ namespace nemo_speech::asr {
 void
 ContextBiasingTree::build(
     const std::vector<std::vector<int>>& phrases, const std::vector<float>& context_scores,
-    float depth_scaling) {
+    float depth_scaling, int min_depth, int bare_piece) {
     nodes_.assign(1, Node{});  // root
     if (context_scores.size() != phrases.size())
         throw std::invalid_argument("ContextBiasingTree: one score per phrase required");
@@ -22,12 +22,18 @@ ContextBiasingTree::build(
         if (toks.empty())
             continue;
         const float cs = context_scores[p];
+        // Tokens before `skip` score 0 (min_depth > 0 only).
+        const size_t lead = (min_depth > 0 && bare_piece >= 0 && toks[0] == bare_piece) ? 1 : 0;
+        const size_t skip = (min_depth > 0) ? lead + static_cast<size_t>(min_depth) : 0;
         int node = kRoot;
         for (size_t i = 0; i < toks.size(); ++i) {
             const int tok = toks[i];
             const bool is_end = (i + 1 == toks.size());
+            const size_t d = (min_depth > 0) ? i - lead : i;  // depth among real pieces
             const float token_score =
-                (i == 0) ? cs : (cs * depth_scaling + std::log(static_cast<float>(i + 1)));
+                (i < skip) ? 0.0f
+                : (d == 0) ? cs
+                           : (cs * depth_scaling + std::log(static_cast<float>(d + 1)));
             auto it = nodes_[node].next.find(tok);
             if (it == nodes_[node].next.end()) {
                 const int child = static_cast<int>(nodes_.size());

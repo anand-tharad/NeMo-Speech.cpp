@@ -34,9 +34,13 @@ class ContextBiasingTree {
     // Build from per-phrase subword-token-id sequences. context_scores holds the
     // per-phrase base per-token score (the request boost); it must have one entry
     // per phrase. depth_scaling is the NeMo RNN-T default 2.0.
+    // min_depth > 0: a leading `bare_piece` token and the next min_depth tokens
+    // score 0; depth for the score formula counts from the first scored token
+    // minus one, so the first boosted piece gets the continuation score.
+    // min_depth == 0 is the stock scoring (bare_piece ignored).
     void build(
         const std::vector<std::vector<int>>& phrases, const std::vector<float>& context_scores,
-        float depth_scaling);
+        float depth_scaling, int min_depth = 0, int bare_piece = -1);
 
     void clear() { nodes_.assign(1, Node{}); }
     bool empty() const { return nodes_.size() <= 1; }

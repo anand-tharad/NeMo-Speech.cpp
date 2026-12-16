@@ -48,6 +48,13 @@ struct DecoderConfig {
     // the boosted words insert spuriously / repeat. 5.0 keeps enough headroom
     // for harder words while staying well below riva's beam-oriented 10.
     double boosting_max_boost = 5.0;
+    // RNNT word boosting: number of leading real pieces of each phrase that get
+    // no score (a leading bare word-start piece never scores when this is > 0).
+    // 0 keeps the stock behaviour, where a phrase's first piece is raised at
+    // every word start; on greedy decoding that rewrites common words sharing
+    // that piece. 1 boosts only from the second real piece on, after the model
+    // has started the word on its own.
+    int boosting_min_depth = 0;
     // Constant subtracted from the blank logit before the RNNT greedy argmax.
     // 0 disables it (unbiased decoding). A positive value makes blank less
     // attractive, recovering tokens a cache-aware streaming transducer
@@ -103,6 +110,10 @@ struct DecoderConfig {
             "boosting_max_boost", &boosting_max_boost,
             "Upper clamp on the RNNT word-boosting alpha (greedy-safe default 5.0)",
             {"--boosting-max-boost"});
+        p.Register(
+            "boosting_min_depth", &boosting_min_depth,
+            "RNNT word boosting: leading real pieces of a phrase left unboosted (0 = stock)",
+            {"--boosting-min-depth"});
         p.Register(
             "blank_penalty", &blank_penalty,
             "RNNT: subtract this from the blank logit before the greedy argmax (0 disables)",

@@ -234,6 +234,8 @@ class RnntGreedyDecoder : public Decoder {
     float bias_eff_alpha_ = 1.0f;  // effective alpha for the current request
     float bias_depth_scaling_ = 2.0f;
     double bias_max_boost_ = 5.0;           // greedy-safe upper clamp on the request boost
+    int bias_min_depth_ = 0;                // leading real pieces left unboosted
+    int bias_bare_piece_ = -1;              // id of the bare word-start piece, if any
     std::vector<float> bias_scratch_;       // dense per-round joint-logit bias
     std::vector<int32_t> boost_token_ids_;  // blank-excluded re-rank pass output
 

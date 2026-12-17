@@ -518,15 +518,6 @@ RecognitionStream::build_result_(const StreamingUpdate& u, bool is_final) const 
     r.channel_tag = 1;
     r.audio_processed = u.audio_processed_sec;
 
-    if (!is_final && !interim_words_) {
-        // Interim results contain only the raw top hypothesis.
-        Alternative alt;
-        alt.transcript = u.transcript_so_far;
-        alt.confidence = 0.0f;
-        r.alternatives.push_back(std::move(alt));
-        return r;
-    }
-
     // Detected languages are per-stream (shared by every alternative).
     const auto langs = runner_->detected_languages();
     const bool want_off = opts_.needs_word_timings();
@@ -539,6 +530,28 @@ RecognitionStream::build_result_(const StreamingUpdate& u, bool is_final) const 
         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if ((normalized_requested.empty() || normalized_requested == "auto") && !lang0.empty())
         postproc_language = lang0;
+
+    // Overlay: partials carry the incremental ITN text, finals reuse its cache.
+    const postproc::Itn* incremental =
+        postproc::IncrementalItn::enabled() ? recognizer_->postproc().itn_for(opts_, postproc_language)
+                                            : nullptr;
+    auto set_partial_text = [&](Alternative& alt) {
+        alt.transcript = u.transcript_so_far;
+        if (incremental) {
+            alt.transcript_no_itn = u.transcript_so_far;
+            alt.transcript = incremental_itn_.partial(*incremental, u.transcript_so_far);
+        }
+    };
+
+    if (!is_final && !interim_words_) {
+        // Interim results contain only the top hypothesis.
+        Alternative alt;
+        set_partial_text(alt);
+        alt.confidence = 0.0f;
+        r.alternatives.push_back(std::move(alt));
+        return r;
+    }
+
 
     // The prompt-conditioned multilingual model emits a "<lang>" token (e.g.
     // <en-US>). The runner strips it from the transcript text and records it in
@@ -553,7 +566,7 @@ RecognitionStream::build_result_(const StreamingUpdate& u, bool is_final) const 
         // Raw interim text plus decoder word timings. Speaker tags only once
         // the model-specific attribution window covers the word onset.
         Alternative alt;
-        alt.transcript = u.transcript_so_far;
+        set_partial_text(alt);
         alt.confidence = 0.0f;
         alt.language_codes.assign(langs.begin(), langs.end());
         if (want_off) {
@@ -585,8 +598,14 @@ RecognitionStream::build_result_(const StreamingUpdate& u, bool is_final) const 
         for (const auto& w : words_in)
             if (std::find(tag_words.begin(), tag_words.end(), w.word) == tag_words.end())
                 words.push_back(w);
-        alt.transcript = recognizer_->postproc().apply(
-            transcript, opts_, want_off ? &words : nullptr, postproc_language, &alt.transcript_no_itn);
+        if (incremental && tag_speakers && !want_off) {
+            alt.transcript_no_itn = transcript;
+            alt.transcript = recognizer_->postproc().finish_after_itn(
+                incremental_itn_.final_text(*incremental, transcript, opts_.request_id), opts_);
+        } else {
+            alt.transcript = recognizer_->postproc().apply(
+                transcript, opts_, want_off ? &words : nullptr, postproc_language, &alt.transcript_no_itn);
+        }
         alt.confidence = confidence;
         alt.language_codes.assign(langs.begin(), langs.end());
         if (want_off) {
@@ -618,6 +637,7 @@ RecognitionStream::build_result_(const StreamingUpdate& u, bool is_final) const 
             break;
         r.alternatives.push_back(make_alt(h.transcript, h.confidence, h.words, false));
     }
+    incremental_itn_.reset();
     return r;
 }
 

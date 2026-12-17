@@ -231,6 +231,8 @@ class RecognitionStream {
     bool interim_words_ = false;
     // Late punctuation from steps that returned no Result; sent with the next.
     std::string late_punctuation_;
+    // Overlay: ITN cache across this stream's partials (postproc::IncrementalItn).
+    mutable postproc::IncrementalItn incremental_itn_;
 };
 
 // A speech-LLM decoder GGUF names its encoder file (speech encoder and CTC timestamp head) in

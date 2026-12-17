@@ -1253,12 +1253,19 @@ struct Server::Impl {
                     event["transcript_no_itn"] = alternative.transcript_no_itn;
                     partial_transcript.clear();
                 } else {
-                    const bool extends_previous =
-                        alternative.transcript.rfind(partial_transcript, 0) == 0;
-                    event["delta"] = extends_previous
-                                         ? alternative.transcript.substr(partial_transcript.size())
-                                         : alternative.transcript;
-                    partial_transcript = alternative.transcript;
+                    // Overlay: with incremental ITN the delta stays on the spoken text,
+                    // and the full written and spoken text ride along.
+                    const std::string& raw = alternative.transcript_no_itn.empty()
+                                                 ? alternative.transcript
+                                                 : alternative.transcript_no_itn;
+                    const bool extends_previous = raw.rfind(partial_transcript, 0) == 0;
+                    event["delta"] =
+                        extends_previous ? raw.substr(partial_transcript.size()) : raw;
+                    if (!alternative.transcript_no_itn.empty()) {
+                        event["transcript"] = alternative.transcript;
+                        event["transcript_no_itn"] = alternative.transcript_no_itn;
+                    }
+                    partial_transcript = raw;
                 }
                 event["audio_processed"] = result.audio_processed;
                 if (result.is_final && options.needs_word_timings()) {

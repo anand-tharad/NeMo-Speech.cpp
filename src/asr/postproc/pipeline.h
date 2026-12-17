@@ -67,6 +67,12 @@ class Postprocessor {
         std::string* transcript_no_itn = nullptr) const;
     BatchMetrics pnc_batch_metrics() const;
 
+    // Overlay: the normalizer apply() would use for this request, or null when ITN
+    // would not run (disabled, verbatim, profanity filter on).
+    const Itn* itn_for(const AsrRequestOptions& opts, const std::string& language_code) const;
+    // Overlay: apply()'s steps after ITN (PnC, then spacing/formatting).
+    std::string finish_after_itn(std::string text, const AsrRequestOptions& opts) const;
+
    private:
     std::string apply_cpu(
         const std::string& transcript, const AsrRequestOptions& opts,
@@ -79,6 +85,31 @@ class Postprocessor {
     std::unique_ptr<pnc::PncModel> pnc_model_;
     std::unique_ptr<pnc::PncRunner> pnc_runner_;
     mutable std::unique_ptr<Executor> executor_;
+};
+
+// Overlay: per-stream incremental ITN (asr/docker/nemo-overlay.md). Text up to the
+// last safe cut is converted once and frozen; only the rest is converted again.
+// A cut is safe between two words the grammar left as plain words, both stable
+// across two partials and not among the newest few.
+class IncrementalItn {
+   public:
+    // NEMO_SPEECH_ITN_PARTIALS=1.
+    static bool enabled();
+    // Written form of a partial. A grammar span (a number that may still grow)
+    // stays spoken until a word that has stayed the same across two partials follows it.
+    std::string partial(const Itn& itn, const std::string& raw);
+    // Written form of a final: frozen text plus ITN of the rest. Resets the stream.
+    std::string final_text(const Itn& itn, const std::string& raw, const std::string& request_id);
+    void reset();
+
+   private:
+    std::vector<std::string> frozen_words_;
+    std::string frozen_itn_;
+    std::vector<std::string> prev_words_;
+    std::string last_raw_;
+    std::string last_display_;
+    int partials_ = 0;
+    double partial_ms_ = 0.0;
 };
 
 }  // namespace nemo_speech::asr::postproc
